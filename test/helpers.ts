@@ -1,0 +1,47 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { createPool } from '../src/shared/db.ts';
+
+export const pool = createPool();
+
+export async function createAccount(input: { balanceCents: number }): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    'INSERT INTO accounts (balance_cents) VALUES ($1) RETURNING id',
+    [input.balanceCents],
+  );
+  return rows[0]!.id;
+}
+
+export async function balanceOf(accountId: string): Promise<number> {
+  const { rows } = await pool.query<{ balance_cents: string }>(
+    'SELECT balance_cents FROM accounts WHERE id = $1',
+    [accountId],
+  );
+  return Number(rows[0]!.balance_cents);
+}
+
+/** An ID in the right format that belongs to no account. */
+export function unknownAccountId(): string {
+  return randomUUID();
+}
+
+export type TransferBody = {
+  from_account_id: unknown;
+  to_account_id: unknown;
+  amount_cents: unknown;
+};
+
+/** Sends POST /transfers. Pass `key: null` to leave the Idempotency-Key header out. */
+export async function postTransfer(
+  app: FastifyInstance,
+  body: TransferBody,
+  key: string | null = randomUUID(),
+) {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/transfers',
+    headers: key === null ? {} : { 'idempotency-key': key },
+    payload: body,
+  });
+  return { status: response.statusCode, body: response.json() };
+}

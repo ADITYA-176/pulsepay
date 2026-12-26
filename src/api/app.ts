@@ -1,14 +1,30 @@
 import Fastify from 'fastify';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
+import { errorResponse } from '../shared/idempotency.ts';
+import { registerTransferRoutes } from './routes/transfers.ts';
 
 export function buildApp(deps: { pool: Pool; logger?: boolean }): FastifyInstance {
-  const app = Fastify({ logger: deps.logger ?? false });
+  const app = Fastify({
+    logger: deps.logger ?? false,
+    // By default Fastify turns "100" into 100 and drops unknown fields. Money input must be exact.
+    ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
+  });
+
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    const status = error.statusCode ?? 500;
+    if (status < 500) {
+      return reply.code(status).send(errorResponse(status, 'INVALID_REQUEST', error.message).body);
+    }
+    request.log.error(error);
+    return reply.code(500).send(errorResponse(500, 'INTERNAL_ERROR', 'Something went wrong').body);
+  });
 
   app.get('/health', async () => {
     await deps.pool.query('SELECT 1');
     return { status: 'ok' };
   });
 
+  registerTransferRoutes(app, deps.pool);
   return app;
 }
