@@ -45,3 +45,15 @@ export async function postTransfer(
   });
   return { status: response.statusCode, body: response.json() };
 }
+
+export async function createTenant(input: { balanceCents: number }): Promise<{ tenantId: string; accountId: string }> {
+  const { rows: tenants } = await pool.query<{ id: string }>(
+    "INSERT INTO tenants (name) VALUES ('Test tenant') RETURNING id",
+  );
+  const tenantId = tenants[0]!.id;
+  const { rows: accounts } = await pool.query<{ id: string }>(
+    'INSERT INTO accounts (tenant_id, balance_cents) VALUES ($1, $2) RETURNING id',
+    [tenantId, input.balanceCents],
+  );
+  return { tenantId, accountId: accounts[0]!.id };
+}
