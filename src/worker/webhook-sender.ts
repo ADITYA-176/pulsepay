@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
 import { log } from '../shared/log.ts';
+import { webhookAttempts } from '../shared/metrics.ts';
 import { sendWebhook } from './send-webhook.ts';
 import type { SendResult, WebhookEvent } from './send-webhook.ts';
 
@@ -42,6 +43,7 @@ export function startWebhookSender(pool: Pool, options: SenderOptions = {}): { s
     const saving = [...finished]; // A copy: more requests can finish while these are saved.
     await saveResults(pool, saving.map(({ result }) => result), retryDelaysMs);
     finished = finished.slice(saving.length);
+    for (const { result } of saving) webhookAttempts.inc({ result: result.error === null ? 'delivered' : 'failed' });
     for (const { tenantId } of saving) {
       const left = open.get(tenantId)! - 1;
       if (left === 0) open.delete(tenantId);

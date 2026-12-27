@@ -3,12 +3,13 @@ import { isInvalid } from './payout-file.ts';
 import type { InvalidRow, ParsedRow, ValidRow } from './payout-file.ts';
 
 export type Batch = { id: string; tenantId: string; merchantAccountId: string; escrowAccountId: string };
+export type ChunkCounts = { settled: number; failed: number; rejected: number };
 type Payout = { id: string; version: number; row: ValidRow; feeCents: bigint };
 
 /**
  * Does everything for one chunk of rows. Must run inside one transaction, so that the payouts,
  * the money, the webhook events and the position in the file are saved together or not at all.
- * Returns false, having changed nothing, if another worker has already done this chunk.
+ * Returns undefined, having changed nothing, if another worker has already done this chunk.
  */
 export async function processChunk(
   client: PoolClient,
@@ -16,7 +17,7 @@ export async function processChunk(
   position: number,
   rows: ParsedRow[],
   superseded: Set<number>,
-): Promise<boolean> {
+): Promise<ChunkCounts | undefined> {
   // Goes first because it also locks the batch: a second worker waits here, then finds the
   // position has moved and stops.
   const moved = await client.query(
@@ -24,7 +25,7 @@ export async function processChunk(
      WHERE id = $1 AND processed_rows = $2 AND status = 'PROCESSING'`,
     [batch.id, position, position + rows.length],
   );
-  if (moved.rowCount === 0) return false;
+  if (moved.rowCount === 0) return undefined;
 
   const errors: InvalidRow[] = [];
   const reject = (row: ValidRow, error: string) =>
@@ -33,15 +34,15 @@ export async function processChunk(
   const valid: ValidRow[] = [];
   for (const row of rows) {
     if (isInvalid(row)) errors.push(row);
-    else if (superseded.has(row.rowNumber)) reject(row, 'This file has a newer row with the same external_ref');
+    else if (superseded.has(row.rowNumber)) reject(row, 'This file has a newer or earlier row with the same external_ref, which is used instead');
     else valid.push(row);
   }
 
   const payable = await keepKnownRecipients(client, valid, reject);
   const payouts = await createPayouts(client, batch, payable, reject);
-  await settle(client, batch, payouts);
+  const settled = await settle(client, batch, payouts);
   await saveErrors(client, batch.id, errors);
-  return true;
+  return { settled, failed: payouts.length - settled, rejected: errors.length };
 }
 
 type Reject = (row: ValidRow, error: string) => void;
@@ -115,9 +116,9 @@ async function explainRefusals(client: PoolClient, tenantId: string, rows: Valid
   }
 }
 
-/** Pays in file order. A payout the merchant cannot afford fails; later ones may still fit. */
-async function settle(client: PoolClient, batch: Batch, payouts: Payout[]): Promise<void> {
-  if (payouts.length === 0) return;
+/** Pays in file order. A payout the merchant cannot afford fails; later ones may still fit. Returns how many settled. */
+async function settle(client: PoolClient, batch: Batch, payouts: Payout[]): Promise<number> {
+  if (payouts.length === 0) return 0;
 
   // Same lock and same order as POST /transfers, so the two cannot deadlock.
   const ids = new Set([batch.merchantAccountId, batch.escrowAccountId, ...payouts.map((p) => p.row.recipientId)]);
@@ -165,6 +166,7 @@ async function settle(client: PoolClient, batch: Batch, payouts: Payout[]): Prom
       payouts.flatMap(({ version }) => [version, version + 1]),
     ],
   );
+  return settled.filter(Boolean).length;
 }
 
 async function saveErrors(client: PoolClient, batchId: string, errors: InvalidRow[]): Promise<void> {

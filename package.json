@@ -14,11 +14,14 @@
     "migrate": "node --env-file=.env.development src/shared/migrate.ts",
     "seed": "node --env-file=.env.development scripts/seed.ts",
     "generate:csv": "node scripts/generate-csv.ts",
+    "load": "node scripts/load-test.ts",
     "pretest": "node --env-file=.env.test src/shared/migrate.ts",
     "test": "node --env-file=.env.test --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@prometheus-io/client": "^0.16.1",
     "fastify": "^5.12.10",
     "ioredis": "^6.2.0",
     "pg": "^8.23.1"
@@ -26,6 +29,12 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
-    "typescript": "^7.1.2"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }

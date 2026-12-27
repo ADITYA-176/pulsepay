@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { config } from '../shared/config.ts';
 import { withTransaction } from '../shared/db.ts';
+import { csvRows } from '../shared/metrics.ts';
 import { findSupersededRows, readRows } from './payout-file.ts';
 import { processChunk } from './process-chunk.ts';
 
@@ -33,8 +34,9 @@ export async function processNextBatch(
   let position = claimed.processed_rows;
   for await (const rows of readRows(path, position, CHUNK_SIZE)) {
     if (options.signal?.aborted) return true;
-    const done = await withTransaction(pool, (client) => processChunk(client, batch, position, rows, superseded));
-    if (!done) return true; // Another worker has this batch.
+    const counts = await withTransaction(pool, (client) => processChunk(client, batch, position, rows, superseded));
+    if (!counts) return true; // Another worker has this batch.
+    for (const [result, count] of Object.entries(counts)) csvRows.inc({ result }, count);
     position += rows.length;
   }
   await finish(pool, claimed.id, 'COMPLETED');

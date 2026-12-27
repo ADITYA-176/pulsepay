@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { config } from '../../shared/config.ts';
+import { analyticsQueries } from '../../shared/metrics.ts';
 import type { Cache } from '../cache.ts';
 import { tenantNotFound } from '../errors.ts';
 import { idParamsSchema } from '../schemas.ts';
@@ -31,6 +32,7 @@ export function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool, cache:
 
     const tenant = await pool.query('SELECT 1 FROM tenants WHERE id = $1', [tenantId]);
     if (tenant.rowCount === 0) return undefined;
+    analyticsQueries.inc();
     const fresh = await calculate(pool, tenantId);
     await cache.set(key, fresh, config.analyticsCacheMs);
     return fresh;

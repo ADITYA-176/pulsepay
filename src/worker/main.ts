@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { config } from '../shared/config.ts';
 import { createPool } from '../shared/db.ts';
 import { log } from '../shared/log.ts';
+import { startMetricsServer } from './metrics-server.ts';
 import { processNextBatch } from './process-batch.ts';
 import { startWebhookSender } from './webhook-sender.ts';
 
@@ -13,6 +15,7 @@ process.once('SIGINT', () => stop.abort());
 
 // Runs alongside the loop below, so webhooks keep flowing while a large file is processed.
 const webhooks = startWebhookSender(pool);
+const metrics = startMetricsServer(config.workerMetricsPort);
 
 // Batches a crashed worker left behind come first, at startup and after any error.
 let resumeInterrupted = true;
@@ -30,6 +33,8 @@ while (!stop.signal.aborted) {
   }
   await sleep(POLL_INTERVAL_MS, undefined, { signal: stop.signal }).catch(() => {});
 }
+metrics.close();
+metrics.closeAllConnections();
 await webhooks.stop();
 await pool.end();
 log('info', 'worker stopped');

@@ -86,7 +86,7 @@ export async function snapshot(batchId: string, merchantAccountId: string) {
 
 /** Starts the real worker as its own process, as Docker would. */
 export function startWorker(): ChildProcess {
-  return spawn(process.execPath, ['src/worker/main.ts'], { env: process.env, stdio: 'ignore' });
+  return spawn(process.execPath, ['src/worker/main.ts'], { env: { ...process.env, WORKER_METRICS_PORT: '0' }, stdio: 'ignore' });
 }
 
 export async function forceKill(worker: ChildProcess): Promise<void> {

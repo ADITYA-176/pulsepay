@@ -11,4 +11,5 @@ export const config = {
   uploadDir: required('UPLOAD_DIR'),
   dbPoolSize: Number(process.env.DB_POOL_SIZE ?? 10),
   port: Number(process.env.PORT ?? 3000),
+  workerMetricsPort: Number(process.env.WORKER_METRICS_PORT ?? 9100),
 };
