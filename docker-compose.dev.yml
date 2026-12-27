@@ -1,0 +1,6 @@
+# Only for running the tests or the app outside Docker: opens the databases to this machine.
+services:
+  postgres:
+    ports: ["127.0.0.1:5433:5432"]
+  redis:
+    ports: ["127.0.0.1:6380:6379"]

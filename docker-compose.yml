@@ -1,3 +1,12 @@
+x-app: &app
+  build: .
+  image: pulsepay
+  environment: &app-environment
+    DATABASE_URL: postgres://pulsepay:pulsepay@postgres:5432/pulsepay
+    REDIS_URL: redis://redis:6379/0
+    UPLOAD_DIR: /data/uploads
+    DB_POOL_SIZE: 10
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -6,7 +15,6 @@ services:
       POSTGRES_USER: pulsepay
       POSTGRES_PASSWORD: pulsepay
       POSTGRES_DB: pulsepay
-    ports: ["127.0.0.1:5433:5432"]
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
@@ -21,7 +29,6 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--maxmemory", "100mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
-    ports: ["127.0.0.1:6380:6379"]
     mem_limit: 128m
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -29,5 +36,45 @@ services:
       timeout: 3s
       retries: 30
 
+  # Creates the tables and the demo merchants, then exits.
+  setup:
+    <<: *app
+    command: sh -c "node src/shared/migrate.ts && node scripts/seed.ts"
+    environment:
+      <<: *app-environment
+      API_URL: http://api:3000
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: node src/api/main.ts
+    init: true
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    volumes: ["uploads:/data/uploads"]
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    <<: *app
+    command: node src/worker/main.ts
+    init: true
+    restart: unless-stopped
+    volumes: ["uploads:/data/uploads"]
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
 volumes:
   postgres-data:
+  uploads:
