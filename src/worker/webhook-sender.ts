@@ -87,7 +87,7 @@ export function startWebhookSender(pool: Pool, options: SenderOptions = {}): { s
 async function claimDueEvents(pool: Pool, open: Map<string, number>): Promise<WebhookEvent[]> {
   const { rows } = await pool.query<WebhookEvent>(
     `WITH due AS (
-       SELECT e.id, t.webhook_url, t.webhook_secret
+       SELECT e.id
        FROM tenants t
        LEFT JOIN unnest($1::uuid[], $2::int[]) AS o (tenant_id, requests) ON o.tenant_id = t.id
        CROSS JOIN LATERAL (
@@ -100,10 +100,12 @@ async function claimDueEvents(pool: Pool, open: Map<string, number>): Promise<We
        WHERE t.webhook_url IS NOT NULL
      )
      UPDATE webhook_events e SET next_attempt_at = now() + $4 * interval '1 millisecond'
-     FROM due, payouts p
-     WHERE e.id = due.id AND p.id = e.payout_id
+     FROM payouts p, tenants t
+     -- An array, not a join: the planner cannot estimate the size of \`due\`, and after a large
+     -- file it would scan both tables completely for every claim.
+     WHERE e.id = ANY(ARRAY(SELECT id FROM due)) AND p.id = e.payout_id AND t.id = e.tenant_id
      RETURNING e.id, e.tenant_id, e.payout_id, p.external_ref, e.payout_status, e.version, e.created_at,
-               due.webhook_url, due.webhook_secret`,
+               t.webhook_url, t.webhook_secret`,
     [[...open.keys()], [...open.values()], MAX_OPEN_PER_TENANT, RESERVATION_MS],
   );
   return rows;
