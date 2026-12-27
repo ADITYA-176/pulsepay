@@ -2,6 +2,17 @@
 
 One codebase, two processes: the **API** answers requests, and the **worker** processes CSV files and sends webhooks. They share only PostgreSQL, the source of truth, and a volume for uploaded files. Redis holds only data we can afford to lose.
 
+```mermaid
+flowchart LR
+  UI["Dashboard"] --> API["API"]
+  API --> R[("Redis<br/>analytics cache")]
+  API <--> PG[("PostgreSQL<br/>wallets, payouts, jobs, events")]
+  API -- "saves CSV" --> V[("Shared volume")]
+  V -- "reads CSV" --> W["Worker"]
+  W <--> PG
+  W -- "signed webhooks" --> M["Merchant server<br/>or mock receiver"]
+```
+
 ## Key decisions
 
 - **Money moves in one transaction.** Wallets are locked in ID order (`FOR NO KEY UPDATE`), so opposing transfers cannot deadlock, and a database check stops balances going below zero. Locking suits us better than optimistic retries because the merchant and escrow wallets are always busy.
@@ -13,18 +24,25 @@ One codebase, two processes: the **API** answers requests, and the **worker** pr
 
 Where the brief is silent: the merchant pays the 1% fee on top; settled payouts are final; a newer row retries a failed payout; volume excludes fees.
 
-## If the worker is force-killed
+## A payout batch, including a worker crash
 
-PostgreSQL undoes the unfinished transaction: payouts, money, events and file position together. Docker restarts the worker, which resumes the interrupted batch from its saved position. An event that was being sent becomes due again within 30 seconds, so a merchant may see it twice but never miss it. Tested by killing the worker during a 500,000-row file: 58 seconds in total, every payout settled once, and the total balance unchanged.
-
-## What breaks first at 100×
-
-1. **Webhooks.** At about 340 events per second per merchant, a full file takes around 50 minutes to announce. Send events in groups, raise the limit per merchant, and run several senders, which already never share an event.
-2. **The escrow wallet.** Every chunk locks this one row, so several workers would queue behind it. Split it into many rows and add them up when reading.
-3. **One worker, one file at a time.** Small files wait behind large ones. More workers need an expiring lease on each batch.
-4. **The shared volume** ties both processes to one machine. Use object storage such as S3.
-5. **Analytics** scan a day of payouts. Keep totals per minute, updated in the chunk's transaction.
-
-## Left out on purpose
-
-Login, encryption of webhook secrets, blocking of internal webhook addresses (the mock receiver needs them), and deletion of finished CSV files and old events. All would be needed in production.
+```mermaid
+sequenceDiagram
+  participant C as Dashboard
+  participant A as API
+  participant D as PostgreSQL
+  participant W as Worker
+  participant M as Merchant
+  C->>A: Upload CSV with Idempotency-Key
+  A->>D: Save batch as PENDING
+  A-->>C: 202 with batch ID
+  W->>D: Claim batch, mark PROCESSING
+  loop Every 1,000 rows, one transaction
+    W->>D: Payouts, money, events, file position
+  end
+  Note over D,W: Killed mid-chunk: that chunk is undone
+  W->>D: After restart, resume from saved position
+  W->>D: Mark batch COMPLETED
+  W->>M: Send signed webhook
+  M-->>W: 2xx, otherwise retry and then mark DEAD
+```
