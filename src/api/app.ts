@@ -1,3 +1,4 @@
+import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
@@ -11,6 +12,7 @@ import { registerMockWebhookRoutes } from './routes/mock-webhook.ts';
 import { registerPayoutBatchRoutes } from './routes/payout-batches.ts';
 import { registerPayoutRoutes } from './routes/payouts.ts';
 import { registerSimulationRoutes } from './routes/simulations.ts';
+import { registerTenantRoutes } from './routes/tenants.ts';
 import { registerTransferRoutes } from './routes/transfers.ts';
 import { registerWebhookRoutes } from './routes/webhooks.ts';
 
@@ -19,6 +21,8 @@ export type AppOptions = {
   redisUrl?: string;
   /** How long the mock webhook receiver waits in `delay` mode. */
   mockDelayMs?: number;
+  /** Folder with the built dashboard, served at `/`. */
+  dashboard?: string;
   logger?: boolean;
 };
 
@@ -50,6 +54,8 @@ export function buildApp(deps: AppOptions): FastifyInstance {
     return { status: 'ok' };
   });
 
+  if (deps.dashboard) app.register(fastifyStatic, { root: deps.dashboard });
+  registerTenantRoutes(app, deps.pool);
   registerTransferRoutes(app, deps.pool);
   registerBalanceRoutes(app, deps.pool);
   registerPayoutBatchRoutes(app, deps.pool);

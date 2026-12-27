@@ -11,13 +11,15 @@
     "infra:down": "docker compose down",
     "dev:api": "node --env-file=.env.development --watch src/api/main.ts",
     "dev:worker": "node --env-file=.env.development --watch src/worker/main.ts",
+    "dev:web": "vite",
+    "build:web": "vite build",
     "migrate": "node --env-file=.env.development src/shared/migrate.ts",
     "seed": "node --env-file=.env.development scripts/seed.ts",
     "generate:csv": "node scripts/generate-csv.ts",
     "load": "node scripts/load-test.ts",
     "pretest": "node --env-file=.env.test src/shared/migrate.ts",
     "test": "node --env-file=.env.test --test --test-concurrency=1 \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
