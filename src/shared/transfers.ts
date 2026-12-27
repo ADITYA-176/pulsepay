@@ -9,8 +9,9 @@ export async function transferFunds(client: PoolClient, input: TransferInput): P
   const { fromAccountId, toAccountId, amountCents } = input;
 
   // Always lock in ID order, so opposing transfers (A to B, B to A) cannot deadlock.
+  // NO KEY: the worker's inserts reference accounts, and a plain FOR UPDATE would block them.
   const { rows: accounts } = await client.query<{ id: string; balance_cents: string }>(
-    'SELECT id, balance_cents FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+    'SELECT id, balance_cents FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE',
     [[fromAccountId, toAccountId]],
   );
   const sender = accounts.find((account) => account.id === fromAccountId);
