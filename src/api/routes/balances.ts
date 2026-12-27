@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import { errorResponse } from '../../shared/idempotency.ts';
+import { tenantNotFound } from '../errors.ts';
 import { idParamsSchema } from '../schemas.ts';
 
 export function registerBalanceRoutes(app: FastifyInstance, pool: Pool): void {
@@ -14,7 +14,7 @@ export function registerBalanceRoutes(app: FastifyInstance, pool: Pool): void {
         [request.params.id],
       );
       if (rows.length === 0) {
-        const missing = errorResponse(404, 'TENANT_NOT_FOUND', 'The tenant does not exist');
+        const missing = tenantNotFound();
         return reply.code(missing.status).send(missing.body);
       }
       return {
