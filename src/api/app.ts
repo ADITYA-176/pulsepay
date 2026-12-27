@@ -9,6 +9,7 @@ import { registerBalanceRoutes } from './routes/balances.ts';
 import { registerPayoutBatchRoutes } from './routes/payout-batches.ts';
 import { registerPayoutRoutes } from './routes/payouts.ts';
 import { registerTransferRoutes } from './routes/transfers.ts';
+import { registerWebhookRoutes } from './routes/webhooks.ts';
 
 export function buildApp(deps: { pool: Pool; redisUrl?: string; logger?: boolean }): FastifyInstance {
   const app = Fastify({
@@ -35,6 +36,7 @@ export function buildApp(deps: { pool: Pool; redisUrl?: string; logger?: boolean
   registerBalanceRoutes(app, deps.pool);
   registerPayoutBatchRoutes(app, deps.pool);
   registerPayoutRoutes(app, deps.pool);
+  registerWebhookRoutes(app, deps.pool);
 
   const cache = new Cache(deps.redisUrl ?? config.redisUrl);
   app.addHook('onReady', () => cache.connect());

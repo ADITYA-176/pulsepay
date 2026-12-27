@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createPool } from '../shared/db.ts';
+import { log } from '../shared/log.ts';
 import { processNextBatch } from './process-batch.ts';
+import { startWebhookSender } from './webhook-sender.ts';
 
 const POLL_INTERVAL_MS = 1_000;
 
@@ -9,8 +11,8 @@ const stop = new AbortController();
 process.once('SIGTERM', () => stop.abort());
 process.once('SIGINT', () => stop.abort());
 
-const log = (level: string, msg: string, extra: object = {}) =>
-  console.log(JSON.stringify({ level, time: Date.now(), msg, ...extra }));
+// Runs alongside the loop below, so webhooks keep flowing while a large file is processed.
+const webhooks = startWebhookSender(pool);
 
 // Batches a crashed worker left behind come first, at startup and after any error.
 let resumeInterrupted = true;
@@ -28,5 +30,6 @@ while (!stop.signal.aborted) {
   }
   await sleep(POLL_INTERVAL_MS, undefined, { signal: stop.signal }).catch(() => {});
 }
+await webhooks.stop();
 await pool.end();
 log('info', 'worker stopped');
