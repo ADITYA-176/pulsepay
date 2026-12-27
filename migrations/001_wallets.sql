@@ -1,16 +1,22 @@
 CREATE TABLE tenants (
-  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name       text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name           text NOT NULL,
+  webhook_url    text,
+  webhook_secret text,
+  created_at     timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE accounts (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   -- One wallet per tenant. NULL for payout recipients and platform accounts.
   tenant_id     uuid UNIQUE REFERENCES tenants (id),
+  -- Set only for accounts the platform itself uses, which are found by name.
+  name          text UNIQUE,
   balance_cents bigint NOT NULL DEFAULT 0 CHECK (balance_cents >= 0),
   created_at    timestamptz NOT NULL DEFAULT now()
 );
+
+INSERT INTO accounts (name) VALUES ('platform_fee_escrow');
 
 CREATE TABLE transfers (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
