@@ -3,6 +3,7 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { errorResponse } from '../shared/idempotency.ts';
 import { registerBalanceRoutes } from './routes/balances.ts';
+import { registerPayoutBatchRoutes } from './routes/payout-batches.ts';
 import { registerTransferRoutes } from './routes/transfers.ts';
 
 export function buildApp(deps: { pool: Pool; logger?: boolean }): FastifyInstance {
@@ -28,5 +29,6 @@ export function buildApp(deps: { pool: Pool; logger?: boolean }): FastifyInstanc
 
   registerTransferRoutes(app, deps.pool);
   registerBalanceRoutes(app, deps.pool);
+  registerPayoutBatchRoutes(app, deps.pool);
   return app;
 }

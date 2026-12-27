@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { errorResponse, hashRequest, withIdempotency } from '../../shared/idempotency.ts';
 import { transferFunds } from '../../shared/transfers.ts';
+import { requireIdempotencyKey } from '../idempotency-key.ts';
 import { uuidSchema } from '../schemas.ts';
 
 const bodySchema = {
@@ -19,11 +20,8 @@ type Body = { from_account_id: string; to_account_id: string; amount_cents: numb
 
 export function registerTransferRoutes(app: FastifyInstance, pool: Pool): void {
   app.post<{ Body: Body }>('/transfers', { schema: { body: bodySchema } }, async (request, reply) => {
-    const key = request.headers['idempotency-key'];
-    if (typeof key !== 'string' || key.length === 0 || key.length > 255) {
-      const missing = errorResponse(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header of 1 to 255 characters');
-      return reply.code(missing.status).send(missing.body);
-    }
+    const key = requireIdempotencyKey(request, reply);
+    if (key === undefined) return reply;
 
     const input = {
       fromAccountId: request.body.from_account_id.toLowerCase(),

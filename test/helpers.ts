@@ -57,3 +57,18 @@ export async function createTenant(input: { balanceCents: number }): Promise<{ t
   );
   return { tenantId, accountId: accounts[0]!.id };
 }
+
+export async function countBatches(tenantId: string): Promise<number> {
+  const { rows } = await pool.query<{ count: number }>(
+    'SELECT count(*)::int AS count FROM payout_batches WHERE tenant_id = $1',
+    [tenantId],
+  );
+  return rows[0]!.count;
+}
+
+export async function addRowErrors(batchId: string, count: number, externalRef: string, error: string): Promise<void> {
+  await pool.query(
+    'INSERT INTO batch_row_errors SELECT $1, n, $3, $4 FROM generate_series(1, $2::int) AS n',
+    [batchId, count, externalRef, error],
+  );
+}
